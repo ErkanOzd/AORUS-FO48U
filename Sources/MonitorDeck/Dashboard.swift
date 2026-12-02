@@ -47,9 +47,11 @@ final class Feeder: ObservableObject {
     }
 
     /// Schaltet alle Anzeige-Schalter ein; das Flag fällt nur, wenn jedes Paket rausging. Nur auf der DDC-Queue.
-    private nonisolated static func restoreTitles(_ m: Monitor) {
+    @discardableResult
+    private nonisolated static func restoreTitles(_ m: Monitor) -> Bool {
         let ok = allTitles.map { m.setDashboardTitle($0, on: true) }.allSatisfy { $0 }
         if ok { UserDefaults.standard.set(false, forKey: changedKey) }
+        return ok
     }
 
     /// Beim Beenden: Takt anhalten und, falls Schalter verändert wurden, synchron zurückstellen (Frist 3 s).
@@ -64,12 +66,22 @@ final class Feeder: ObservableObject {
     }
 
     /// Beim Start: blieb das Flag nach einem Absturz oder Abbruch stehen und ist das Dashboard aus, Schalter zurückstellen.
-    /// Bei eingeschaltetem Dashboard setzt der erste Takt die Schalter ohnehin neu.
+    /// Bei eingeschaltetem Dashboard setzt der erste Takt die Schalter ohnehin neu. Bis zu 5 Versuche im Abstand von 2 s:
+    /// Ein Neustart direkt nach einem `kill -9` blieb einmal ohne Rückstellung [gemessen 2026-12-03, Ursache nicht nachgestellt].
     func restoreAfterCrash() {
-        guard Self.titlesChanged, !enabled else { return }
-        ddcWorker.run { m in
-            guard let m else { return }
-            Self.restoreTitles(m)
+        Task {
+            for attempt in 0..<5 {
+                if attempt > 0 { try? await Task.sleep(for: Self.interval) }
+                guard Self.titlesChanged, !enabled else { return }
+                let done = await withCheckedContinuation { cont in
+                    ddcWorker.run { m in
+                        guard let m else { cont.resume(returning: false); return }
+                        cont.resume(returning: Self.restoreTitles(m))
+                    }
+                }
+                if done { return }
+                ddcWorker.reset()
+            }
         }
     }
 
