@@ -260,23 +260,22 @@ final class KeyJobs: @unchecked Sendable {
                 if case .step(let oc, _) = other { return oc == c }
                 return c == .volume
             }
-            // Regel aus AGENTS.md: erst Ist-Wert lesen, dann mit Rücklesen schreiben, bei Ablehnung auf den Ist-Wert zurück.
-            guard let m, let r = m.read(c) else {
+            // Regel aus AGENTS.md über `Monitor.set`: Ist-Wert lesen, Ziel daraus berechnen, mit Rücklesen schreiben, bei Ablehnung zurück.
+            guard let m else {
                 fail(c, tr("\(c.name): Monitor antwortet nicht", "\(c.name): monitor does not respond")); continue
             }
-            let target: Int
-            switch job {
-            case .step(_, let d): target = min(max(r.current + d, 0), r.max)
-            case .setVolume(let v): target = min(max(v, 0), r.max)
-            case .toggleMute: target = toggleMute(current: r.current)
+            let result = m.set(c) { r in
+                switch job {
+                case .step(_, let d): return r.current + d
+                case .setVolume(let v): return v
+                case .toggleMute: return self.toggleMute(current: r.current)
+                }
             }
-            guard target != r.current else { confirm(c, target, r.max, last: last); continue }
-            let result = m.write(c, target)
-            if case .rejected(let actual) = result {
-                if actual != r.current { m.write(c, r.current) }
-                fail(c, tr("\(c.name): vom Monitor nicht angenommen", "\(c.name): rejected by the monitor"))
-            } else {
-                confirm(c, target, r.max, last: last)
+            switch result {
+            case .confirmed(let before, let value): confirm(c, value, before.max, last: last)
+            case .unconfirmed: fail(c, tr("\(c.name): gesendet, vom Monitor nicht bestätigt", "\(c.name): sent, not confirmed by the monitor"))
+            case .rejected: fail(c, tr("\(c.name): vom Monitor nicht angenommen", "\(c.name): rejected by the monitor"))
+            case .unreadable: fail(c, tr("\(c.name): Monitor antwortet nicht", "\(c.name): monitor does not respond"))
             }
         }
     }

@@ -1,12 +1,19 @@
 import Foundation
 import FO48UKit
 
-/// Schickt Mac-Werte (Last, Temperatur) an das Dashboard des Monitors. Nicht lesbare Felder werden nicht gesendet,
-/// ihre Anzeige am Monitor wird ausgeschaltet und beim Beenden wieder eingeschaltet (Vorzustand ist nicht lesbar; vorher waren alle an).
+/// Schickt Mac-Werte (Last, Temperatur) an das Dashboard des Monitors. Nicht lesbare Felder (und Maus-DPI) werden nicht gesendet,
+/// ihre Anzeige am Monitor wird ausgeschaltet. Alle Anzeige-Schalter (`0x40`–`0x48`) gehen wieder an beim Ausschalten des Schalters,
+/// beim Beenden (`restoreOnQuit`) und nach einem Absturz beim nächsten Start (`restoreAfterCrash`, persistentes Flag).
+/// Vorzustand ist nicht lesbar; angenommen wird, dass vorher alle an waren (Werkszustand, ungeprüft).
 @MainActor
 final class Feeder: ObservableObject {
     static let shared = Feeder()
     private static let key = "dashboardEnabled"
+    /// Gesetzt, bevor ein Anzeige-Schalter ausgeht; gelöscht erst, wenn alle wieder bestätigt an sind.
+    private nonisolated static let changedKey = "dashboardTitlesChanged"
+    private static var titlesChanged: Bool { UserDefaults.standard.bool(forKey: changedKey) }
+    /// Alle Anzeige-Schalter des Monitors, Maus-DPI eingeschlossen.
+    private nonisolated static let allTitles: [UInt8] = [DashField.mouseDPITitle] + DashField.allCases.map(\.title)
     private static let interval: Duration = .seconds(2)
 
     @Published private(set) var enabled = UserDefaults.standard.bool(forKey: Feeder.key)
@@ -35,7 +42,34 @@ final class Feeder: ObservableObject {
         ddcWorker.run { m in
             guard let m else { return }
             for f in SystemStats.available { m.sendDashboard(f, 0) }
-            for f in DashField.allCases { m.setDashboardTitle(f.title, on: true) }
+            Self.restoreTitles(m)
+        }
+    }
+
+    /// Schaltet alle Anzeige-Schalter ein; das Flag fällt nur, wenn jedes Paket rausging. Nur auf der DDC-Queue.
+    private nonisolated static func restoreTitles(_ m: Monitor) {
+        let ok = allTitles.map { m.setDashboardTitle($0, on: true) }.allSatisfy { $0 }
+        if ok { UserDefaults.standard.set(false, forKey: changedKey) }
+    }
+
+    /// Beim Beenden: Takt anhalten und, falls Schalter verändert wurden, synchron zurückstellen (Frist 3 s).
+    func restoreOnQuit() {
+        loop?.cancel(); loop = nil
+        guard Self.titlesChanged else { return }
+        _ = ddcWorker.runSync(timeout: .seconds(3)) { m in
+            guard let m else { return }
+            for f in SystemStats.available { m.sendDashboard(f, 0) }
+            Self.restoreTitles(m)
+        }
+    }
+
+    /// Beim Start: blieb das Flag nach einem Absturz oder Abbruch stehen und ist das Dashboard aus, Schalter zurückstellen.
+    /// Bei eingeschaltetem Dashboard setzt der erste Takt die Schalter ohnehin neu.
+    func restoreAfterCrash() {
+        guard Self.titlesChanged, !enabled else { return }
+        ddcWorker.run { m in
+            guard let m else { return }
+            Self.restoreTitles(m)
         }
     }
 
@@ -49,9 +83,11 @@ final class Feeder: ObservableObject {
                 if let m {
                     if m.read(.dashboardOn)?.current == 1 {
                         if !ok {
-                            m.setDashboardTitle(DashField.mouseDPITitle, on: false)
-                            for f in DashField.allCases { m.setDashboardTitle(f.title, on: SystemStats.available.contains(f)) }
-                            ok = true
+                            UserDefaults.standard.set(true, forKey: Self.changedKey)
+                            let sent = [m.setDashboardTitle(DashField.mouseDPITitle, on: false)]
+                                + DashField.allCases.map { m.setDashboardTitle($0.title, on: SystemStats.available.contains($0)) }
+                            // Nur wenn jedes Paket rausging, gilt die Anzeige als eingerichtet; sonst nächster Takt erneut.
+                            ok = sent.allSatisfy { $0 }
                         }
                         for f in SystemStats.available { if let v = stats.value(f) { m.sendDashboard(f, v) } }
                     } else {

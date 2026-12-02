@@ -1,11 +1,11 @@
 # Status – AORUS FO48U
 
-**Stand:** 2026-11-15 · **Version:** 0.3.0 (Beta, Pre-release)
+**Stand:** 2026-12-03 · **Version:** 0.3.0 (Beta, Pre-release)
 
 Aufbau fest: ein nächster Schritt, höchstens 3 aktive Punkte, Parkplatz, gültige Entscheidungen. Kein Verlauf; der steht in Git.
 
 ## Nächster Schritt
-Offene Prüfpunkte am Gerät abarbeiten (`docs/FUNKTIONEN.md`, Abschnitt „Nicht im Menü“ und Prüfstand): Erkennung eines abgesteckten Monitors, Lesen nach Tab-Wechsel in den Einstellungen, Autostart nach Neuanmeldung, Klickbedienung der Tabs Gaming/Mac/Allgemein; Gamma/Farbtemperatur am OSD gegenlesen.
+Review-Blocker 1 und 2 (Schreibweg nur über `Monitor.set`, Dashboard-Rückweg) sind im Code behoben, `--selftest` grün; am Gerät ungeprüft: `--writetest`, Taste/Regler mit Ablehnung, Dashboard an/aus, ⌘Q mit Dashboard an, Neustart nach `kill -9`. Danach: Offene Prüfpunkte am Gerät abarbeiten (`docs/FUNKTIONEN.md`, Abschnitt „Nicht im Menü“ und Prüfstand): Erkennung eines abgesteckten Monitors, Lesen nach Tab-Wechsel in den Einstellungen, Autostart nach Neuanmeldung, Klickbedienung der Tabs Gaming/Mac/Allgemein; Gamma/Farbtemperatur am OSD gegenlesen.
 
 ## Aktiv (höchstens 3)
 1. Prüfpunkte aus „Nächster Schritt“ (Beta 0.3.0 am Gerät).
@@ -13,6 +13,7 @@ Offene Prüfpunkte am Gerät abarbeiten (`docs/FUNKTIONEN.md`, Abschnitt „Nich
 3. Prüfen, ob Timer, KVM oder PIP/PBP nur über das USB-HID-Gerät laufen.
 
 ## Parkplatz (nicht ungefragt vorlesen)
+- Brutal-Review 2026-12-02, offen: alte DMGs 0.2.0–0.2.4 mit privatem Pfad auf GitHub prüfen; Bus-Abstand nach Lesen, Echo-Antworten, schwacher Selbsttest, EDID-Bindung, Feeder-Last/Fehlermeldung, Ein-Fehler-gleich-getrennt, Sleep/Wake, Hardened Runtime, `install.sh` ohne Rollback, keine Tests.
 - Menü hängt nach dem Abstecken des Monitors tiefer (0.3.0: Erkennung ok, Menü danach versetzt); nur gemerkt, nicht behoben.
 - Handbuch-Hinweise (Level 9 = Grün?, fehlende Funktionen) zurückgestellt.
 - 4K nur mit 60 und 24 Hz in macOS, 120 Hz nur bis 2560 × 1440; Ursache offen (Kabel, Port oder EDID, nicht getrennt getestet).

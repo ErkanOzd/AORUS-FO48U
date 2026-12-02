@@ -42,8 +42,9 @@ if CommandLine.arguments.contains("--writetest") {
     // Schreibt Helligkeit mit Rücklesen und stellt den Altwert wieder her.
     guard let m = Monitor(), let alt = m.read(.brightness)?.current else { print(tr("kein Monitor", "no monitor")); exit(1) }
     let neu = alt >= 50 ? alt - 10 : alt + 10
-    let ok1 = m.write(.brightness, neu) == .confirmed, jetzt = m.read(.brightness)?.current
-    let ok2 = m.write(.brightness, alt) == .confirmed, danach = m.read(.brightness)?.current
+    func confirmed(_ r: SetResult) -> Bool { if case .confirmed = r { return true }; return false }
+    let ok1 = confirmed(m.set(.brightness, neu)), jetzt = m.read(.brightness)?.current
+    let ok2 = confirmed(m.set(.brightness, alt)), danach = m.read(.brightness)?.current
     print(tr("alt \(alt) → neu \(neu): \(ok1), gelesen \(jetzt.map(String.init) ?? "–"); zurück: \(ok2), gelesen \(danach.map(String.init) ?? "–")", "old \(alt) → new \(neu): \(ok1), read \(jetzt.map(String.init) ?? "–"); back: \(ok2), read \(danach.map(String.init) ?? "–")"))
     exit(ok1 && ok2 && danach == alt ? 0 : 1)
 }
@@ -51,9 +52,9 @@ if CommandLine.arguments.contains("--writetest") {
 if CommandLine.arguments.contains("--inputtest") {
     // Schaltet kurz auf DisplayPort und versucht bis zu 30 s, auf USB-C zurückzuschalten.
     guard let m = Monitor(), m.read(.input)?.current == 3 else { print(tr("kein Monitor oder Eingang nicht USB-C", "no monitor or input is not USB-C")); exit(1) }
-    print("auf DisplayPort:", m.write(.input, 2).sent); sleep(3)
+    print("auf DisplayPort:", m.set(.input, 2).sent); sleep(3)
     for i in 1...30 {
-        if m.write(.input, 3).sent, m.read(.input)?.current == 3 { print(tr("zurück auf USB-C nach Versuch \(i)", "back on USB-C after attempt \(i)")); exit(0) }
+        if m.rescueToUSBC(), m.read(.input)?.current == 3 { print(tr("zurück auf USB-C nach Versuch \(i)", "back on USB-C after attempt \(i)")); exit(0) }
         sleep(1)
     }
     print(tr("Rückschalten fehlgeschlagen", "switching back failed")); exit(1)
@@ -69,6 +70,13 @@ final class Worker: @unchecked Sendable {
             if self.monitor == nil { self.monitor = Monitor() }
             work(self.monitor)
         }
+    }
+
+    /// Wie `run`, wartet aber höchstens `timeout` auf das Ende (für `applicationWillTerminate`); `false` bei Fristablauf.
+    func runSync(timeout: DispatchTimeInterval, _ work: @escaping @Sendable (Monitor?) -> Void) -> Bool {
+        let done = DispatchSemaphore(value: 0)
+        run { work($0); done.signal() }
+        return done.wait(timeout: .now() + timeout) == .success
     }
 
     /// Vergisst den Monitor; der nächste Auftrag sucht an allen Anschlüssen neu (nach Abstecken oder Umstecken).
@@ -163,25 +171,33 @@ final class Model: ObservableObject {
         if maxes[c] != max { maxes[c] = max }
     }
 
-    /// Schreibt `v` mit Rücklesen. Angezeigt wird, was der Monitor meldet; bei Ablehnung der zurückgelesene Wert.
+    /// Schreibt `v` über `Monitor.set` (Ist-Wert vorher gelesen, Rücklesen, bei Ablehnung zurück). Angezeigt wird, was der Monitor meldet.
     func set(_ c: Control, _ v: Int) {
         let old = values[c]
         values[c] = v
         epoch[c, default: 0] += 1
+        let e = epoch[c]
         worker.run { m in
-            // Regel aus CLAUDE.md: erst Ist-Wert lesen, bei Ablehnung darauf zurückspringen.
-            let before = m?.read(c)?.current
-            let result = m?.write(c, v) ?? .rejected(actual: nil)
-            if case .rejected(let actual) = result, let b = before, actual != b { m?.write(c, b) }
+            let result = m?.set(c, v) ?? .unreadable
             Task { @MainActor in
+                // Ein neuerer Schreibwunsch für denselben Wert hat Vorrang vor dieser Rückmeldung.
+                guard self.epoch[c] == e else { return }
                 switch result {
-                case .confirmed:
+                case .confirmed(let before, let value):
                     self.status = nil
-                    if c == .brightness || c == .volume { KeyJobs.shared.remember(c, v, self.maxes[c] ?? 100) }
-                case .unconfirmed: self.status = tr("\(c.name): gesendet, vom Monitor nicht bestätigt", "\(c.name): sent, not confirmed by the monitor")
-                case .rejected(let actual):
-                    self.values[c] = before ?? actual ?? old
+                    self.values[c] = value
+                    if c == .brightness || c == .volume { KeyJobs.shared.remember(c, value, before.max) }
+                case .unconfirmed:
+                    self.status = tr("\(c.name): gesendet, vom Monitor nicht bestätigt", "\(c.name): sent, not confirmed by the monitor")
+                    self.reread(c)
+                case .rejected(let before, let actual, let restored):
+                    self.values[c] = restored ? before.current : actual ?? before.current
                     self.status = tr("\(c.name): vom Monitor nicht angenommen", "\(c.name): rejected by the monitor")
+                    if !restored { self.reread(c) }
+                case .unreadable:
+                    self.values[c] = old
+                    self.status = tr("\(c.name): Monitor antwortet nicht, nichts gesendet", "\(c.name): monitor does not respond, nothing sent")
+                    self.reread(c)
                 }
             }
         }
@@ -402,8 +418,16 @@ struct DotLabelStyle: LabelStyle {
     MediaKeys.shared.start()
 }
 
+/// Stellt beim Beenden die Dashboard-Anzeige am Monitor zurück (siehe `Feeder.restoreTitles`).
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationWillTerminate(_ notification: Notification) {
+        MainActor.assumeIsolated { Feeder.shared.restoreOnQuit() }
+    }
+}
+
 struct FO48UApp: App {
-    init() { DispatchQueue.main.async { askAutostartOnce(); askKeysOnce(); if Feeder.shared.enabled { Feeder.shared.start() }; if MediaKeys.shared.enabled { MediaKeys.shared.start() } } }
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+    init() { DispatchQueue.main.async { askAutostartOnce(); askKeysOnce(); Feeder.shared.restoreAfterCrash(); if Feeder.shared.enabled { Feeder.shared.start() }; if MediaKeys.shared.enabled { MediaKeys.shared.start() } } }
     var body: some Scene {
         MenuBarExtra("MonitorDeck", systemImage: "display") { MenuView() }
             .menuBarExtraStyle(.window)

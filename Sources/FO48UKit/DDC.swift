@@ -55,19 +55,23 @@ public enum DashField: UInt8, CaseIterable, Sendable {
     public static let mouseDPITitle: UInt8 = 0x40
 }
 
-public struct Reading: Sendable { public let max: Int; public let current: Int }
+public struct Reading: Equatable, Sendable { public let max: Int; public let current: Int }
 
-/// Ergebnis von `Monitor.write`.
-public enum WriteResult: Equatable, Sendable {
-    /// Der Monitor hat den Wert zurückgemeldet.
-    case confirmed
+/// Ergebnis von `Monitor.set`. `before` ist der vor dem Schreiben gelesene Ist-Wert.
+public enum SetResult: Equatable, Sendable {
+    /// Der Monitor hat `value` zurückgemeldet (oder er stand schon darauf).
+    case confirmed(before: Reading, value: Int)
     /// Gesendet, aber nichts zurücklesbar (z. B. nach Eingangswechsel).
-    case unconfirmed
-    /// Nicht angenommen; `actual` ist der zuletzt zurückgelesene Wert.
-    case rejected(actual: Int?)
+    case unconfirmed(before: Reading, value: Int)
+    /// Nicht angenommen; `actual` ist der zuletzt zurückgelesene Wert, `restored`, ob der Ist-Wert bestätigt wiederhergestellt ist.
+    case rejected(before: Reading, actual: Int?, restored: Bool)
+    /// Ist-Wert nicht lesbar: nichts gesendet.
+    case unreadable
 
     /// Paket ging raus und wurde nicht widerlegt.
-    public var sent: Bool { if case .rejected = self { return false }; return true }
+    public var sent: Bool {
+        switch self { case .confirmed, .unconfirmed: return true; case .rejected, .unreadable: return false }
+    }
 }
 
 public final class Monitor: @unchecked Sendable {
@@ -161,9 +165,10 @@ public final class Monitor: @unchecked Sendable {
         return Self.receive(service, c)
     }
 
-    /// Schreibt und liest zurück; bis zu 3 Versuche (siehe `WriteResult`).
-    @discardableResult
-    public func write(_ c: Control, _ value: Int) -> WriteResult {
+    private enum WriteResult { case confirmed, unconfirmed, rejected(actual: Int?) }
+
+    /// Schreibt und liest zurück; bis zu 3 Versuche. Nur über `set` (Ist-Wert vorher gelesen) oder `rescueToUSBC`.
+    private func write(_ c: Control, _ value: Int) -> WriteResult {
         let v = UInt8(clamping: value)
         let payload: [UInt8] = c.vendor ? [0x03, 0xE0, c.code, 0x00, v] : [0x03, c.code, 0x00, v]
         var actual: Int?
@@ -176,6 +181,35 @@ public final class Monitor: @unchecked Sendable {
             actual = r.current
         }
         return .rejected(actual: actual)
+    }
+
+    /// Einziger Schreibweg (Projektregel): Ist-Wert lesen, ohne Ist-Wert nichts senden; Ziel aus dem Ist-Wert berechnen
+    /// und auf 0…max begrenzen; schreiben mit Rücklesen; bei Ablehnung den Ist-Wert wiederherstellen.
+    public func set(_ c: Control, _ target: (Reading) -> Int) -> SetResult {
+        guard let before = read(c) else { return .unreadable }
+        let v = min(max(target(before), 0), before.max)
+        if v == before.current { return .confirmed(before: before, value: v) }
+        switch write(c, v) {
+        case .confirmed: return .confirmed(before: before, value: v)
+        case .unconfirmed: return .unconfirmed(before: before, value: v)
+        case .rejected(let actual):
+            let restored = actual == before.current || {
+                if case .confirmed = write(c, before.current) { return true }
+                return false
+            }()
+            return .rejected(before: before, actual: actual, restored: restored)
+        }
+    }
+
+    /// Fester Zielwert; siehe `set(_:_:)`.
+    @discardableResult
+    public func set(_ c: Control, _ value: Int) -> SetResult { set(c) { _ in value } }
+
+    /// Notweg ohne vorheriges Lesen, nur für den Rückweg auf USB-C (`E0/2D = 3`, der Eingang des Macs):
+    /// nach einem Wechsel weg von USB-C ist nicht belegt, dass der Monitor Leseanfragen noch beantwortet.
+    public func rescueToUSBC() -> Bool {
+        if case .rejected = write(.input, 3) { return false }
+        return true
     }
 
     /// Abstand nach jedem Dashboard-Paket; der Sidekick wartet ebenso 150 ms, ohne Pause erscheint nur das erste Feld [gemessen].
