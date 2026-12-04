@@ -23,6 +23,7 @@ Review-Blocker 1 und 2 (Schreibweg nur über `Monitor.set`, Dashboard-Rückweg) 
 - Menü hängt nach dem Abstecken des Monitors tiefer (0.3.0: Erkennung ok, Menü danach versetzt); nur gemerkt, nicht behoben.
 - Handbuch-Hinweise (Level 9 = Grün?, fehlende Funktionen) zurückgestellt.
 - 4K nur mit 60 und 24 Hz in macOS, 120 Hz nur bis 2560 × 1440; Ursache offen (Kabel, Port oder EDID, nicht getrennt getestet).
+- Zusammenführung mit dem privaten Fork prüfen: dort liegt ein eigener HID-Transport, der hier fehlt; der Fork bleibt bis dahin eigenes, geparktes Projekt (entschieden 04.12.2026).
 
 ## Gültige Entscheidungen
 - Monitor-Fakten [gemessen 2026-10-30, `ioreg`/`system_profiler`/CoreGraphics]: AORUS FO48U, Hersteller-ID `GBT`, Baujahr 2022 (Woche 7); USB-C mit DP 1.4 (DP-Alt-Mode); 3840 × 2160, 70 × 39 cm, Refresh laut EDID 24–120 Hz, EDID `MaxTotalPixelRate` 594 MHz; USB-HID Realtek VID `0x0BDA` / PID `0x1100` (für die Steuerung nicht nötig). Protokoll: `docs/PROTOKOLL.md`.
