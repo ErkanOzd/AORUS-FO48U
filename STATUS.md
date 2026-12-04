@@ -1,3 +1,9 @@
+---
+zustand: geparkt
+typ: Privat / Lernen
+nutzen: ★☆☆
+aufwand: ●○○
+---
 # Status – AORUS FO48U
 
 **Stand:** 2026-12-03 · **Version:** 0.3.0 (Beta, Pre-release)
