@@ -260,7 +260,7 @@ final class KeyJobs: @unchecked Sendable {
                 if case .step(let oc, _) = other { return oc == c }
                 return c == .volume
             }
-            // Regel aus AGENTS.md über `Monitor.set`: Ist-Wert lesen, Ziel daraus berechnen, mit Rücklesen schreiben, bei Ablehnung zurück.
+            // Regel aus CLAUDE.md über `Monitor.set`: Ist-Wert lesen, Ziel daraus berechnen, mit Rücklesen schreiben, bei Ablehnung zurück.
             guard let m else {
                 fail(c, tr("\(c.name): Monitor antwortet nicht", "\(c.name): monitor does not respond")); continue
             }

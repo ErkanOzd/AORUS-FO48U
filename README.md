@@ -73,7 +73,7 @@ Schreibende Befehle gehen auf eigene Gefahr; Firmware-Funktionen werden nie gese
 - [`docs/FUNKTIONEN.md`](docs/FUNKTIONEN.md): was funktioniert, was nicht, was belegt ist
 - [`docs/PROTOKOLL.md`](docs/PROTOKOLL.md): DDC/CI-Protokoll, Sub-IDs, Messwerte, Belegstufen (`[Dekompilat]`, `[gemessen]`, `[ungeprüft]`)
 - [`STATUS.md`](STATUS.md): Stand, Entscheidungen, nächste Schritte
-- [`AGENTS.md`](AGENTS.md): Projektregeln für die Arbeit mit Claude Code
+- [`CLAUDE.md`](CLAUDE.md): Projektregeln für die Arbeit mit Claude Code (andere Werkzeuge: `ln -s CLAUDE.md AGENTS.md`)
 
 ## Herkunft des Protokolls
 
