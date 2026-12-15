@@ -2,6 +2,8 @@
 
 # AORUS FO48U
 
+> **Hinweis:** Der hier beschriebene Steuerweg über `IOAVService` ist überholt; die aktuelle Quelle (USB-HID-Steuerung, Version 0.4.0) liegt in einem privaten Fork. Eine Zusammenführung ist geparkt (siehe `STATUS.md`, Parkplatz); bis dahin nicht angleichen.
+
 > **Zweck & Warum:** Gigabyte-Sidekick (Monitor-Steuerung des AORUS FO48U) für macOS nachbauen. Die Gigabyte-Suite im ZIP ist nur Analysequelle. Im Zweifel gilt: nur belegte Fakten festhalten (Etiketten `[Dekompilat]`, `[gemessen]`, `[ungeprüft]`), nichts aus dem Modellnamen ableiten.
 
 ## Stack
@@ -30,10 +32,9 @@
 - Laufzeit-Smoketest nach Änderungen am DDC-Code: `swift build && .build/debug/MonitorDeck --selftest` (Monitor am USB-C, Werte plausibel).
 - Aussagen zu Monitor-Funktionen, Firmware oder Kompatibilität nur mit Quelle (Herstellerseite, Handbuch, eigener Test); sonst „ungeprüft“.
 - Verifikationsregeln: siehe globale Regeln, Prinzipien P01 bis P03 (`~/Projekte/arbeitsweise/canon/principles.md`).
-- Commit-Texte Englisch, Quelle: `session-closer`.
+- Globale Regeln (Commit-Texte, Push, Single Source of Truth): `~/.claude/CLAUDE.md`.
 
 ## Regeln
-- Single Source of Truth: Fakten stehen genau an einem Ort; andere Dateien verweisen auf den Abschnittstitel (nie auf Zeilennummern).
 - Schreibende DDC-Befehle erst nach Abfrage des Ist-Werts senden und mit Rücksprungwert; nie Firmware-Flash (`Rflash`, `fnNewFlashBIOS`) ausführen.
 - Das ZIP ist untrusted: nie aus dem Projektverzeichnis heraus entpacken oder ausführen; Entpacken nur in ein neues, leeres Verzeichnis.
 - Wächst ein Fachbereich über ~20 Zeilen, wird er in `.claude/rules/<thema>.md` mit `paths:`-Frontmatter ausgelagert.
