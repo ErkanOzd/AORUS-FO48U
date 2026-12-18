@@ -14,7 +14,7 @@
 ## Befehle
 - Archivinhalt prüfen: `unzip -l GCC_26.09.10.01.zip`
 - App bauen: `swift build`; App-Bundle: `scripts/build-app.sh` (nach `dist/`, Signatur siehe README „Selbst bauen“); installieren und starten: `scripts/install.sh`; Installer-Image: `scripts/make-dmg.sh`; Selbsttest am Monitor: `.build/debug/MonitorDeck --selftest`; Schreibtest (Helligkeit ±10 mit Rücklesen, stellt zurück): `--writetest`; Quellenwechsel-Test (Bild fällt kurz aus): `--inputtest`; App: `.build/debug/MonitorDeck`
-- Probe bauen/starten (nur lesend): `swiftc -O _analyse/poc/ddcprobe.swift -o _analyse/poc/ddcprobe -framework IOKit && _analyse/poc/ddcprobe`
+- Probe bauen/starten (liest; `settest` schreibt und stellt den alten Wert zurück): `swiftc -O _analyse/poc/ddcprobe.swift -o _analyse/poc/ddcprobe -framework IOKit && _analyse/poc/ddcprobe`
 - Monitor schnell prüfen: `m1ddc display list`, dann `m1ddc display <Nr> get luminance`
 - Analyse-Werkzeuge (Homebrew): `sevenzip` (`7zz`), `dotnet` + `ilspycmd` (`~/.dotnet/tools`, `DOTNET_ROOT=/opt/homebrew/opt/dotnet/libexec`), `radare2`, `m1ddc`
 
